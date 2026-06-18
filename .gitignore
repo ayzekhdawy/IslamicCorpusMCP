@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+build/
+dist/
+.eggs/
+
+# Ingest ham verisi (büyük) ve MCP ile alakasız dizinler — deploy'a dahil edilmez
+data/
+reports/
+web/
+ingest/__pycache__/
+db/__pycache__/
+.mcp_auth_token_local.txt
+.railway-deploy/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Secrets & env — ASLA commit etme
+.env
+.env.*
+!.env.example
+
+# TLS sertifikalari (reverse-proxy yerine self-signed kullanilmissa)
+certs/
+*.pem
+*.key
+*.crt
+
+# Test & coverage
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+.DS_Store

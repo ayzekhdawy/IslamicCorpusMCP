@@ -1,0 +1,57 @@
+[project]
+name = "islamic-corpus-mcp"
+version = "0.2.0"
+description = "MCP query layer for the Islamic Text Corpus (Quran, Hadith, Tafsir) — secure, open-source, SSE/streamable-http"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Islamic Corpus MCP contributors" }]
+keywords = ["mcp", "quran", "hadith", "tafsir", "islamic", "arabic", "model-context-protocol"]
+
+[project.urls]
+Homepage = "https://github.com/ayzekhdawy/IslamicCorpusMCP"
+Repository = "https://github.com/ayzekhdawy/IslamicCorpusMCP"
+Issues = "https://github.com/ayzekhdawy/IslamicCorpusMCP/issues"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Religion",
+    "Topic :: Text Processing :: Linguistic",
+]
+dependencies = [
+    "mcp[cli]>=1.6.0",
+    "aiomysql>=0.2.0",
+    "pydantic>=2.0",
+    "pydantic-settings>=2.0",
+    "uvicorn>=0.29.0",
+    "starlette>=0.37.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.4.0",
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+]
+
+[project.scripts]
+islamic-corpus-mcp = "islamic_corpus_mcp.server:main"
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["islamic_corpus_mcp*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["E501", "UP009"]  # E501: uzun satirlar; UP009: UTF-8 declaration mevcut convention
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
