@@ -4,8 +4,6 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/ayzekhdawy/IslamicCorpusMCP/blob/main/LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 
-[English](#english) · **Türkçe**
-
 Kur'an + Kütüb-i Tis'a (hadis) + Tefsir kaynaklarını tek bir ilişkisel MySQL
 veritabanında, ortak sayısal ayet anahtarı üzerinden sorgulanabilir hale
 getirir. İki katman:
