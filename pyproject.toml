@@ -7,11 +7,6 @@ license = { text = "MIT" }
 requires-python = ">=3.10"
 authors = [{ name = "Islamic Corpus MCP contributors" }]
 keywords = ["mcp", "quran", "hadith", "tafsir", "islamic", "arabic", "model-context-protocol"]
-
-[project.urls]
-Homepage = "https://github.com/ayzekhdawy/IslamicCorpusMCP"
-Repository = "https://github.com/ayzekhdawy/IslamicCorpusMCP"
-Issues = "https://github.com/ayzekhdawy/IslamicCorpusMCP/issues"
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: MIT License",
@@ -36,6 +31,11 @@ dev = [
 
 [project.scripts]
 islamic-corpus-mcp = "islamic_corpus_mcp.server:main"
+
+[project.urls]
+Homepage = "https://github.com/ayzekhdawy/IslamicCorpusMCP"
+Repository = "https://github.com/ayzekhdawy/IslamicCorpusMCP"
+Issues = "https://github.com/ayzekhdawy/IslamicCorpusMCP/issues"
 
 [build-system]
 requires = ["setuptools>=68.0"]
