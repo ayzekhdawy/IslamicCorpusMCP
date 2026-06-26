@@ -1,5 +1,5 @@
-# Dockerfile — Islamic Corpus MCP (SSE, Railway-uyumlu)
-# Güvenli uzak dağıtım. MCP_AUTH_TOKEN runtime'da ZORUNLU.
+# Dockerfile — Islamic Corpus MCP (streamable-http, Railway-uyumlu)
+# Güvenli uzak dağıtım. MCP_PUBLIC_URL runtime'da ZORUNLU (ChatGPT OAuth).
 FROM python:3.12-slim
 
 WORKDIR /app
@@ -15,6 +15,8 @@ USER mcp
 
 EXPOSE 8080
 
-# SSE transport. Railway `PORT` env'ini kullanır (yoksa 8080).
-# MCP_AUTH_TOKEN env zorunlu (auth). CORS varsayılan deny-all.
-CMD ["sh", "-c", "islamic-corpus-mcp --sse --host 0.0.0.0 --port ${PORT:-8080}"]
+# streamable-http transport (ChatGPT bunu gerektirir; --sse eski istemciler içindir).
+# Railway `PORT` env'ini kullanır (yoksa 8080).
+# MCP_PUBLIC_URL = public Railway domaini (ZORUNLU, OAuth issuer/resource için).
+# MCP_AUTH_TOKEN = opsiyonel (Claude Desktop/Cline gibi statik-bearer istemciler için).
+CMD ["sh", "-c", "islamic-corpus-mcp --http --host 0.0.0.0 --port ${PORT:-8080}"]

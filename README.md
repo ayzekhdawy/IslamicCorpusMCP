@@ -112,7 +112,8 @@ dashboard'ında **Connect** sekmesinden public proxy adresini alın ve
 | `ISLAM_DB_USER` | `islam_readonly` | DB kullanıcı (root = uyarı) |
 | `ISLAM_DB_PASS` | boş | DB parola |
 | `ISLAM_DB_NAME` | `islam_corpus` | DB adı |
-| `MCP_AUTH_TOKEN` | — | **Remote zorunlu** Bearer token |
+| `MCP_PUBLIC_URL` | — | **Remote zorunlu** public Railway domaini (OAuth issuer/resource) |
+| `MCP_AUTH_TOKEN` | — | Opsiyonel statik Bearer (Claude Desktop/Cline fallback) |
 | `MCP_CORS_ORIGINS` | boş (deny-all) | Virgülle ayrılmış izinli origin'ler |
 | `MCP_RATE_LIMIT_REQUESTS` | `60` | IP başına pencere içi istek |
 | `MCP_RATE_LIMIT_WINDOW` | `60` | Pencere (saniye) |
@@ -124,17 +125,23 @@ dashboard'ında **Connect** sekmesinden public proxy adresini alın ve
 | Mod | Komut | Uç nokta | Auth | Kullanım |
 |-----|-------|----------|------|----------|
 | **stdio** (default) | `islamic-corpus-mcp` | stdin/stdout | yok | Claude Desktop, yerel |
-| **SSE** | `MCP_AUTH_TOKEN=… islamic-corpus-mcp --sse` | `/sse` + `/messages/` | Bearer | eski MCP istemcileri |
-| **streamable-http** | `MCP_AUTH_TOKEN=… islamic-corpus-mcp --http` | `/mcp` | Bearer | **önerilen** modern |
+| **SSE** | `MCP_PUBLIC_URL=… islamic-corpus-mcp --sse` | `/sse` + `/messages/` | OAuth/statik Bearer | eski MCP istemcileri |
+| **streamable-http** | `MCP_PUBLIC_URL=… islamic-corpus-mcp --http` | `/mcp` | OAuth 2.1 (ChatGPT) | **önerilen** modern |
 
-Token üret:
+> **ChatGPT** streamable-http (`--http`) gerektirir; statik bearer token
+> **gönderemez** — gerçek OAuth 2.1 akışı ister. Bu yüzden uzak transport artık
+> tam bir OAuth 2.1 yetki sunucusu içerir (dinamik istemci kaydı + PKCE +
+> `/authorize` `/token` `/register` `/revoke`). `MCP_PUBLIC_URL` public
+> domaininize ayarlanmalı; aksi halde sahte issuer ChatGPT akışını bozar
+> ("We couldn't connect your account").
+
+Opsiyonel statik token (Claude Desktop/Cline gibi statik-bearer istemciler):
 
 ```bash
 export MCP_AUTH_TOKEN=$(python -c "import secrets;print(secrets.token_urlsafe(32))")
 ```
 
-> SSE/streamable-http **token olmadan başlamaz** (`exit(1)`) — kimse
-> yanlışlıkla korumasız sunucu açamaz. stdio'da auth yoktur (yerel kanal).
+> `MCP_PUBLIC_URL` olmadan `--sse`/`--http` başlamaz (`exit(1)`). stdio'da auth yoktur.
 
 ### TLS
 
@@ -207,6 +214,24 @@ Boş bırakılırsa deny-all (hiçbir tarayıcı origin'ine header gönderilmez)
 }
 ```
 
+### ChatGPT (özel connector — OAuth 2.1)
+
+ChatGPT statik bearer **gönderemez**; gerçek OAuth 2.1 akışı kullanır. Sunucu
+artık tam bir OAuth yetki sunucusudur, bu yüzden connector kurulumu basittir:
+
+1. Railway/dağıtım env'inde **`MCP_PUBLIC_URL=https://mcp.example.com`**
+   ayarlayın (kendi public domaininiz) ve `--http` ile çalıştırın (Dockerfile varsayılanı).
+2. ChatGPT → Settings → Connectors → **Add custom connector**.
+3. **Server URL**: `https://mcp.example.com/mcp`
+4. **Authorization type**: **OAuth 2.0** (ChatGPT `/.well-known/oauth-authorization-server`
+   metadatasını okuyup `/register` + `/authorize` + `/token` uç noktalarını otomatik keşfeder;
+   client_id/secret girmeniz gerekmez — dinamik kayıt). "Sign in" tıklayın; sunucu
+   tek-kullanıcı olduğu için otomatik onaylar (consent ekranı yok).
+5. Token'lar bellek-içi 1 saat access / 30 gün refresh yaşar; yenileme otomatik.
+
+> Tek process/replica için bellek-içi token deposu yeterlidir. Çok instance'a
+> ölçeklemek için Redis/postgres-backed bir `OAuthAuthorizationServerProvider` gerekir.
+
 ## Dağıtım
 
 ### Docker
@@ -214,7 +239,7 @@ Boş bırakılırsa deny-all (hiçbir tarayıcı origin'ine header gönderilmez)
 ```bash
 docker build -t islamic-corpus-mcp .
 docker run -p 8080:8080 \
-  -e MCP_AUTH_TOKEN=<token> \
+  -e MCP_PUBLIC_URL=https://mcp.example.com \
   -e ISLAM_DB_HOST=db.example.com \
   -e ISLAM_DB_USER=islam_readonly \
   -e ISLAM_DB_PASS=<parola> \
@@ -225,9 +250,11 @@ docker run -p 8080:8080 \
 
 ### Railway / fly.io
 
-Kalıcı container (serverless değil) — SSE long-lived destekler. Platformun
-`PORT` env'ini `FASTMCP_PORT`'a eşleyin. Platform yönetilen TLS kullanın
-(reverse-proxy gerekmez).
+Kalıcı container (serverless değil) — streamable-http long-lived destekler.
+Platformun `PORT` env'ini kullanır (Dockerfile `--http` ile başlatır). Platform
+yönetilen TLS kullanır (reverse-proxy gerekmez). **`MCP_PUBLIC_URL`'i Railway
+service değişkenlerine ekleyin** (public domain, örn. `https://mcp.example.com`)
+— ChatGPT OAuth akışı için zorunlu.
 
 ## Test & lint
 

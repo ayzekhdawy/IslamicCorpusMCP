@@ -7,11 +7,14 @@ FastMCP ile Kur'an, tefsir ve hadis sorgulama araclari sunar. Açık kaynak,
 
 Calistirma (transport secimi):
   python -m islamic_corpus_mcp.server           (stdio — Claude Desktop, auth yok)
-  MCP_AUTH_TOKEN=... python -m islamic_corpus_mcp.server --sse     (SSE uzak)
-  MCP_AUTH_TOKEN=... python -m islamic_corpus_mcp.server --http    (streamable-http uzak — onerilen)
+  MCP_PUBLIC_URL=https://... python -m islamic_corpus_mcp.server --http    (streamable-http — onerilen, ChatGPT)
 
 Guvenlik (uzak transport):
-  * MCP_AUTH_TOKEN — Bearer token (ZORUNLU; yoksa exit(1)). secrets.token_urlsafe(32).
+  * MCP_PUBLIC_URL — public Railway domaini (ZORUNLU; OAuth issuer/resource icin).
+    ChatGPT statik bearer GONDEREMEZ; gercek OAuth 2.1 akisi ister. Bu URL olmadan
+    sahte/erisilemez issuer ile "We couldn't connect your account" hatasi alinir.
+  * MCP_AUTH_TOKEN — opsiyonel statik Bearer (Claude Desktop/Cline fallback).
+    Ayarliysa OAuth access token + statik token birlikte kabul edilir.
   * MCP_CORS_ORIGINS — virgulle ayrilmis izinli origin'ler (bos = deny-all).
   * MCP_RATE_LIMIT_REQUESTS / MCP_RATE_LIMIT_WINDOW — IP bazli rate limit.
   * TLS — reverse-proxy (Caddy/nginx) ile saglanmali (--https/self-signed kaldirildi).
@@ -40,7 +43,7 @@ from mcp.server.fastmcp import FastMCP
 # Pydantic Field kislari — tool wrapper'larda girdi dogrulama.
 from pydantic import Field
 
-from .auth import StaticTokenVerifier, load_auth_token
+from .auth import load_auth_token
 from .cors import add_cors_middleware, parse_cors_origins
 from .db import close_pool, get_pool
 from .prompts import COMPARE_TAFSIRS, HADITH_ANALYSIS, STUDY_AYAH, SURAH_OVERVIEW
@@ -76,6 +79,7 @@ from .tools_tafsir import (
 # Yasam dongusu — baglanti havuzunu baslat ve kapat
 # ---------------------------------------------------------------------------
 
+
 @asynccontextmanager
 async def app_lifespan(server: FastMCP) -> AsyncIterator[dict]:
     """MCP sunucusu yasam dongusu: baglanti havuzunu baslatir ve kapatir."""
@@ -100,6 +104,7 @@ mcp = FastMCP(
 # ===========================================================================
 # KUR'AN ARAÇLARI
 # ===========================================================================
+
 
 @mcp.tool()
 async def quran_list_surahs() -> list[dict]:
@@ -181,11 +186,14 @@ async def quran_get_surah_info(
 # TEFSIR ARAÇLARI
 # ===========================================================================
 
+
 @mcp.tool()
 async def tafsir_fetch(
     surah_id: int = Field(ge=1, le=114, description="Sure numarasi (1-114)"),
     ayah_no: int = Field(ge=1, description="Ayet numarasi"),
-    source_book: str | None = Field(default=None, description='Tefsir kitabi filtresi (orn: "ibn_kathir")'),
+    source_book: str | None = Field(
+        default=None, description='Tefsir kitabi filtresi (orn: "ibn_kathir")'
+    ),
     match_status: str | None = Field(
         default=None,
         description='"matched" | "fuzzy" | "unmatched". Default: matched + fuzzy.',
@@ -205,10 +213,12 @@ async def tafsir_fetch(
         offset: Sayfalama offseti.
     """
     result = await fetch_tafsir(
-        surah_id, ayah_no,
+        surah_id,
+        ayah_no,
         source_book=source_book,
         match_status=match_status,
-        limit=limit, offset=offset,
+        limit=limit,
+        offset=offset,
     )
     return [r.model_dump() for r in result]
 
@@ -236,7 +246,8 @@ async def tafsir_search(
         query,
         source_book=source_book,
         match_status=match_status,
-        limit=limit, offset=offset,
+        limit=limit,
+        offset=offset,
     )
 
 
@@ -250,7 +261,9 @@ async def tafsir_list_books() -> list[dict]:
 @mcp.tool()
 async def tafsir_list_unmatched(
     source_book: str | None = Field(default=None, description="Tefsir kitabi filtresi"),
-    reason: str | None = Field(default=None, description='Eslesmeme nedeni (orn: "surah_not_found")'),
+    reason: str | None = Field(
+        default=None, description='Eslesmeme nedeni (orn: "surah_not_found")'
+    ),
     limit: int = Field(default=20, ge=1, le=100),
     offset: int = Field(default=0, ge=0),
 ) -> dict:
@@ -263,14 +276,17 @@ async def tafsir_list_unmatched(
         offset: Sayfalama offseti.
     """
     return await list_tafsir_unmatched(
-        source_book=source_book, reason=reason,
-        limit=limit, offset=offset,
+        source_book=source_book,
+        reason=reason,
+        limit=limit,
+        offset=offset,
     )
 
 
 # ===========================================================================
 # HADIS ARAÇLARI
 # ===========================================================================
+
 
 @mcp.tool()
 async def hadith_list_books() -> list[dict]:
@@ -312,8 +328,11 @@ async def hadith_search(
         offset: Sayfalama offseti.
     """
     result = await search_hadith(
-        query, lang=lang, book_id=book_id,
-        limit=limit, offset=offset,
+        query,
+        lang=lang,
+        book_id=book_id,
+        limit=limit,
+        offset=offset,
     )
     return result.model_dump()
 
@@ -334,7 +353,10 @@ async def hadith_list_by_chapter(
         offset: Sayfalama offseti.
     """
     result = await list_hadith_by_chapter(
-        book_id, chapter_id, limit=limit, offset=offset,
+        book_id,
+        chapter_id,
+        limit=limit,
+        offset=offset,
     )
     return result.model_dump()
 
@@ -342,6 +364,7 @@ async def hadith_list_by_chapter(
 # ===========================================================================
 # META ARAÇLARI
 # ===========================================================================
+
 
 @mcp.tool()
 async def resolve_surah(
@@ -385,48 +408,78 @@ async def get_db_stats() -> dict:
 # KAYNAKLAR (Resources)
 # ===========================================================================
 
+
 @mcp.resource("quran://schema")
 async def resource_schema() -> str:
     """Veritabani semasini dondurur."""
-    return json.dumps({
-        "tables": {
-            "quran_surah": {
-                "description": "114 kanonik sure",
-                "columns": ["id", "name_ar", "name_tr", "name_en", "type", "ayah_count"],
-                "primary_key": "id",
-            },
-            "quran_ayah": {
-                "description": "6236 kanonik ayet (S2 normalize)",
-                "columns": ["id", "surah_id", "ayah_no", "text_uthmani", "text_normalized"],
-                "primary_key": "id",
-                "unique_key": "(surah_id, ayah_no)",
-            },
-            "quran_translation": {
-                "description": "Ayet cevirileri (bu fazda bos)",
-                "columns": ["id", "surah_id", "ayah_no", "lang", "source", "text"],
-            },
-            "surah_name_alias": {
-                "description": "Sure adi lookup (normalize edilmis adlar)",
-                "columns": ["id", "surah_id", "name_variant", "name_normalized", "source"],
-            },
-            "tafsir": {
-                "description": "218530 tefsir kaydi (%98.64 eslesme)",
-                "columns": ["id", "surah_id", "ayah_no", "source_book", "text", "match_status", "confidence"],
-            },
-            "tafsir_unmatched_raw": {
-                "description": "2967 eslesmeyen tefsir kaydi",
-                "columns": ["id", "tafsir_id", "raw_surah_name_ar", "raw_ayah_text", "normalized_surah", "source_book", "reason"],
-            },
-            "hadith_book": {
-                "description": "9 hadis kitabi (Kutub-i Tis'a)",
-                "columns": ["id", "slug", "name_ar", "name_en"],
-            },
-            "hadith": {
-                "description": "40943 hadis kaydi",
-                "columns": ["id", "book_id", "chapter_id", "number", "text_ar", "text_en", "text_tr", "grade"],
+    return json.dumps(
+        {
+            "tables": {
+                "quran_surah": {
+                    "description": "114 kanonik sure",
+                    "columns": ["id", "name_ar", "name_tr", "name_en", "type", "ayah_count"],
+                    "primary_key": "id",
+                },
+                "quran_ayah": {
+                    "description": "6236 kanonik ayet (S2 normalize)",
+                    "columns": ["id", "surah_id", "ayah_no", "text_uthmani", "text_normalized"],
+                    "primary_key": "id",
+                    "unique_key": "(surah_id, ayah_no)",
+                },
+                "quran_translation": {
+                    "description": "Ayet cevirileri (bu fazda bos)",
+                    "columns": ["id", "surah_id", "ayah_no", "lang", "source", "text"],
+                },
+                "surah_name_alias": {
+                    "description": "Sure adi lookup (normalize edilmis adlar)",
+                    "columns": ["id", "surah_id", "name_variant", "name_normalized", "source"],
+                },
+                "tafsir": {
+                    "description": "218530 tefsir kaydi (%98.64 eslesme)",
+                    "columns": [
+                        "id",
+                        "surah_id",
+                        "ayah_no",
+                        "source_book",
+                        "text",
+                        "match_status",
+                        "confidence",
+                    ],
+                },
+                "tafsir_unmatched_raw": {
+                    "description": "2967 eslesmeyen tefsir kaydi",
+                    "columns": [
+                        "id",
+                        "tafsir_id",
+                        "raw_surah_name_ar",
+                        "raw_ayah_text",
+                        "normalized_surah",
+                        "source_book",
+                        "reason",
+                    ],
+                },
+                "hadith_book": {
+                    "description": "9 hadis kitabi (Kutub-i Tis'a)",
+                    "columns": ["id", "slug", "name_ar", "name_en"],
+                },
+                "hadith": {
+                    "description": "40943 hadis kaydi",
+                    "columns": [
+                        "id",
+                        "book_id",
+                        "chapter_id",
+                        "number",
+                        "text_ar",
+                        "text_en",
+                        "text_tr",
+                        "grade",
+                    ],
+                },
             },
         },
-    }, ensure_ascii=False, indent=2)
+        ensure_ascii=False,
+        indent=2,
+    )
 
 
 @mcp.resource("quran://surahs")
@@ -453,6 +506,7 @@ async def resource_tafsir_books() -> str:
 # ===========================================================================
 # PROMPT'LAR
 # ===========================================================================
+
 
 @mcp.prompt(title="Study Ayah")
 def prompt_study_ayah(surah_id: int, ayah_no: int) -> str:
@@ -482,40 +536,63 @@ def prompt_hadith_analysis(book_id: int, number: int) -> str:
 # GIRIS NOKTASI
 # ===========================================================================
 
+
 def _remote_app(transport: str, host: str, port: int):
     """Uzak transport (sse/streamable-http) icin ASGI app olusturur.
 
     Guvenlik katmanlari sirasi:
-      1. FastMCP app (auth middleware dahili — Bearer token dogrulama)
+      1. FastMCP app (auth: OAuth 2.1 provider + Bearer token dogrulama)
       2. CORS middleware (deny-all varsayilan)
       3. Rate-limit middleware (IP bazli token-bucket)
 
-    Auth, FastMCP constructor'inda `auth=`/`token_verifier=` ile verilir;
-    SDK app'i olustururken RequireAuthMiddleware'i baglar.
+    Auth, FastMCP app olustururken (sse_app/streamable_http_app) settings.auth,
+    _auth_server_provider ve _token_verifier attribute'larini okuyarak
+    BearerAuthBackend + RequireAuthMiddleware + OAuth route'larini (/authorize,
+    /token, /register, /revoke, /.well-known/*) baglar. stdio'da auth yok.
+
+    ChatGPT NOTU: ChatGPT connector'u statik bearer GONDEREMEZ; gercek OAuth 2.1
+    akisi ister. Bu yuzden issuer_url/resource_server_url PUBLIC domain
+    (MCP_PUBLIC_URL) olmalidir — sahte issuer ChatGPT 'Sign in' akisini bozar
+    ("We couldn't connect your account"). MCP_AUTH_TOKEN opsiyonel: ayarliysa
+    mevcut statik-bearer istemciler (Claude Desktop/Cline) calismaya devam eder.
     """
-    token = load_auth_token()
-    if not token:
+    public_url = os.getenv("MCP_PUBLIC_URL", "").strip().rstrip("/")
+    if not public_url:
         print(
-            "HATA: Uzak transport (sse/streamable-http) icin MCP_AUTH_TOKEN ayarli olmali.\n"
-            "  export MCP_AUTH_TOKEN=$(python -c \"import secrets;print(secrets.token_urlsafe(32))\")\n"
-            "Korumasiz sunucu yanlislikla disa acilmasin diye bu zorunludur.",
+            "HATA: Uzak transport icin MCP_PUBLIC_URL (public Railway domaini) ayarli olmali.\n"
+            "  Orn: export MCP_PUBLIC_URL=https://mcp.example.com\n"
+            "ChatGPT OAuth akisi sahte/erisilemez issuer ile basarisiz olur.",
             file=sys.stderr,
         )
         sys.exit(1)
 
-    # Auth ayarlari — FastMCP app olustururken (sse_app/streamable_http_app)
-    # settings.auth ve _token_verifier attribute'larini okuyarak BearerAuthBackend
-    # + RequireAuthMiddleware baglar. stdio'da bunlar set edilmez (auth yok).
-    from mcp.server.auth.settings import AuthSettings
+    # Statik token artik OPSIYONEL (mevcut istemciler icin fallback). ChatGPT
+    # OAuth yoluyla baglanir; statik token yoksa sadece OAuth dogrulanir.
+    static_token = load_auth_token()
+
+    from mcp.server.auth.settings import (
+        AuthSettings,
+        ClientRegistrationOptions,
+        RevocationOptions,
+    )
     from mcp.server.transport_security import TransportSecuritySettings
     from pydantic import AnyHttpUrl
 
+    from .oauth_provider import InMemoryOAuthProvider, OAuthOrStaticTokenVerifier
+
+    provider = InMemoryOAuthProvider()
+
+    # OAuth 2.1 yetki sunucusu + korumali kaynak metadatasini public URL'e bagla.
+    # Dinamik istemci kaydi + token iptali acik (ChatGPT icin gerekli).
     mcp.settings.auth = AuthSettings(
-        issuer_url=AnyHttpUrl("https://islamic-corpus-mcp.local"),
-        resource_server_url=AnyHttpUrl(f"http://{host}:{port}"),
+        issuer_url=AnyHttpUrl(public_url),
+        resource_server_url=AnyHttpUrl(public_url),
+        client_registration_options=ClientRegistrationOptions(enabled=True),
+        revocation_options=RevocationOptions(enabled=True),
     )
-    # Token verifier'i dogrudan bagla (FastMCP bunu app olustururken kullanir).
-    mcp._token_verifier = StaticTokenVerifier(token)
+    mcp._auth_server_provider = provider
+    # /mcp Bearer dogrulamasi: once OAuth access token, sonra statik token.
+    mcp._token_verifier = OAuthOrStaticTokenVerifier(provider, static_token)
 
     # DNS-rebinding / Host header korumasi. SDK varsayilaninda yalnizca
     # localhost'a izin verir; reverse-proxy (Railway/Caddy/fly) arkasinda
@@ -568,19 +645,24 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description="Islamic Corpus MCP Server")
     parser.add_argument(
-        "--sse", action="store_true",
+        "--sse",
+        action="store_true",
         help="SSE transport kullan (/sse + /messages/). Remote — MCP_AUTH_TOKEN gerekli.",
     )
     parser.add_argument(
-        "--http", action="store_true",
+        "--http",
+        action="store_true",
         help="streamable-http transport kullan (/mcp). Remote — MCP_AUTH_TOKEN gerekli.",
     )
     parser.add_argument(
-        "--host", default=default_host,
+        "--host",
+        default=default_host,
         help=f"Remote host (default: {default_host}). FASTMCP_HOST env.",
     )
     parser.add_argument(
-        "--port", type=int, default=default_port,
+        "--port",
+        type=int,
+        default=default_port,
         help=f"Remote port (default: {default_port}). FASTMCP_PORT env.",
     )
     args = parser.parse_args()
@@ -593,13 +675,20 @@ def main() -> None:
 
         endpoint_path = "/sse" if args.sse else "/mcp"
         scheme = "https"  # reverse-proxy arkasi; README'de Caddy ornegi.
+        public_url = os.getenv("MCP_PUBLIC_URL", "").strip().rstrip("/")
         print(f"Islamic Corpus MCP — {transport} transport")
         print(f"  Endpoint: {scheme}://{args.host}:{args.port}{endpoint_path}")
-        print("  Auth: Bearer token (MCP_AUTH_TOKEN)")
+        print(f"  Public:  {public_url or '(MCP_PUBLIC_URL AYARLI DEGIL!)'}")
+        print("  Auth: OAuth 2.1 (ChatGPT) + opsiyonel statik Bearer (MCP_AUTH_TOKEN)")
         print(f"  CORS: {parse_cors_origins() or 'deny-all (MCP_CORS_ORIGINS bos)'}")
         print("  Not: TLS icin reverse-proxy (Caddy/nginx) kullanin.")
+        if not args.http:
+            print(
+                "  UYARI: ChatGPT streamable-http (--http) gerektirir; --sse sadece eski istemciler."
+            )
 
         import uvicorn
+
         uvicorn.run(app, host=args.host, port=args.port)
     else:
         # stdio — yerel, auth yok.
